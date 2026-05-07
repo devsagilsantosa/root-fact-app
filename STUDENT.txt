@@ -1,1 +1,1 @@
-APP_URL=
+APP_URL=https://incandescent-tapioca-b83f45.netlify.app/

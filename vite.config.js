@@ -5,27 +5,19 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   plugins: [
     react(),
-
-    // === PWA Plugin (Kriteria 3) ===
     VitePWA({
-      // 'autoUpdate' = service worker otomatis update di background
       registerType: 'autoUpdate',
 
-      // [Advanced] Daftarkan file model AI ke dalam precache
-      // Artinya: saat app pertama dibuka & online, file-file ini langsung dicache
-      // Sehingga saat offline, model TF.js tetap bisa dimuat dari cache
+      // Daftarkan semua aset statis ke precache termasuk model AI
       includeAssets: [
         'favicon.ico',
-        'icons/apple-touch-icon.png',
-        // File model TF.js (Kriteria 3 Advanced - Offline AI Model)
+        'icons/*.png',
         'model/metadata.json',
         'model/model.json',
         'model/weights.bin',
+        'screenshots/screenshot-wide.png',
       ],
 
-      // === Web App Manifest (Kriteria 3 Basic + Skilled) ===
-      // Manifest ini yang membuat browser mengenali app sebagai PWA
-      // dan memunculkan tombol "Install" di address bar
       manifest: {
         name: 'RootFacts - Vegetable Scanner',
         short_name: 'RootFacts',
@@ -33,7 +25,7 @@ export default defineConfig({
           'Aplikasi AI untuk mengenali sayuran dan memberikan fakta menarik',
         theme_color: '#10b981',
         background_color: '#0f172a',
-        display: 'standalone', // Tampil seperti app native (tanpa address bar)
+        display: 'standalone',
         orientation: 'portrait',
         scope: '/',
         start_url: '/',
@@ -66,40 +58,69 @@ export default defineConfig({
         ],
       },
 
-      // === Workbox — Strategi Cache (Kriteria 3 Basic) ===
       workbox: {
-        // Precache semua aset hasil build (HTML, CSS, JS)
-        // Ini yang membuat halaman tetap terbuka saat offline
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Precache semua aset hasil build + file statis
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json,bin}'],
 
-        // Besarkan batas ukuran file untuk precache
-        // Default 2MB tidak cukup untuk weights.bin yang besar
-        maximumFileSizeToCacheInBytes: 50 * 1024 * 1024, // 50MB
+        // Naikkan batas ukuran file agar weights.bin ikut tercache
+        maximumFileSizeToCacheInBytes: 100 * 1024 * 1024, // 100MB
 
-        // Runtime caching: strategi untuk request yang tidak di-precache
+        // Jangan skip waiting — langsung aktifkan SW baru
+        skipWaiting: true,
+        clientsClaim: true,
+
         runtimeCaching: [
           {
-            // Cache untuk Google Fonts
-            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
-            handler: 'CacheFirst',
+            // Cache Google Fonts stylesheet
+            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+            handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'google-fonts-cache',
+              cacheName: 'google-fonts-stylesheets',
               expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365, // 1 tahun
+                maxEntries: 5,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
               },
             },
           },
           {
-            // [Advanced] Cache untuk model Transformers.js dari HuggingFace CDN
-            // Setelah download pertama, model tersimpan dan bisa dipakai offline
+            // Cache Google Fonts file (woff2, dll)
+            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'google-fonts-webfonts',
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            // Cache model Transformers.js dari HuggingFace CDN
             urlPattern: /^https:\/\/huggingface\.co\/.*/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'transformers-model-cache',
               expiration: {
+                maxEntries: 30,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            // Cache CDN jsdelivr (TensorFlow.js jika dimuat via CDN)
+            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'cdn-cache',
+              expiration: {
                 maxEntries: 20,
-                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 hari
+                maxAgeSeconds: 60 * 60 * 24 * 30,
               },
               cacheableResponse: {
                 statuses: [0, 200],
@@ -109,7 +130,6 @@ export default defineConfig({
         ],
       },
 
-      // Aktifkan PWA di mode development (untuk testing)
       devOptions: {
         enabled: true,
         type: 'module',
